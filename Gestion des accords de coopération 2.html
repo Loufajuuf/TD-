@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gestion des accords de coopération</title>
+<style>
+  /* ===== Styles : variables de couleurs (mode clair / sombre) ===== */
+  :root{--bg:#f4f6f8;--card:#fff;--txt:#1c2430;--mut:#667085;--bd:#dde3ea;--pri:#1f7a4d;--red:#c0392b;--org:#d98a00;}
+  @media (prefers-color-scheme:dark){:root{--bg:#12171d;--card:#1b222b;--txt:#e8edf2;--mut:#9aa6b2;--bd:#2c3642;--pri:#3fb27a;--red:#e5624f;--org:#f0b03a;}}
+  *{box-sizing:border-box}
+  :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+  #msg{color:var(--red);min-height:1.2em;margin:8px 0 0;font-size:.85rem}
+  body{margin:0;font-family:system-ui,Arial,sans-serif;background:var(--bg);color:var(--txt)}
+  header{background:var(--pri);color:#fff;padding:16px}
+  header h1{margin:0;font-size:1.2rem}
+  main{max-width:1000px;margin:auto;padding:16px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:16px}
+  .stat{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;text-align:center}
+  .stat b{display:block;font-size:1.6rem}
+  .stat span{color:var(--mut);font-size:.85rem}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  input,select,textarea,button{font:inherit;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--txt)}
+  .bar input{flex:1;min-width:160px}
+  button{cursor:pointer}
+  .btn{background:var(--pri);color:#fff;border-color:var(--pri)}
+  .del{color:var(--red)}
+  .wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--bd);border-radius:10px}
+  th,td{padding:10px;text-align:left;border-bottom:1px solid var(--bd);font-size:.9rem;white-space:nowrap}
+  th{color:var(--mut)}
+  .badge{padding:3px 9px;border-radius:20px;font-size:.78rem;color:#fff}
+  .Actif{background:var(--pri)} .Bientot{background:var(--org)} .Expire{background:var(--red)}
+  dialog{border:1px solid var(--bd);border-radius:12px;background:var(--card);color:var(--txt);width:min(480px,94vw)}
+  dialog label{display:block;margin:8px 0 3px;font-size:.85rem;color:var(--mut)}
+  dialog input,dialog select,dialog textarea{width:100%}
+  .row{display:flex;gap:8px}.row>div{flex:1}
+  .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+  .vide{text-align:center;color:var(--mut);padding:24px}
+</style>
+</head>
+<body>
+<header><h1>🤝 Gestion des accords de coopération</h1></header>
+<main>
+  <!-- Tableau de bord -->
+  <section class="stats">
+    <div class="stat"><b id="sTotal">0</b><span>Total</span></div>
+    <div class="stat"><b id="sActif">0</b><span>Actifs</span></div>
+    <div class="stat"><b id="sBientot">0</b><span>Expirent &lt; 90 j</span></div>
+    <div class="stat"><b id="sExpire">0</b><span>Expirés</span></div>
+  </section>
+
+  <!-- Barre d'outils : recherche, filtre, actions -->
+  <section class="bar">
+    <input id="recherche" placeholder="Rechercher (titre, partenaire, pays)…">
+    <select id="filtre">
+      <option value="">Tous les statuts</option>
+      <option>Actif</option><option>Bientot</option><option>Expire</option>
+    </select>
+    <button class="btn" id="btnAjout">+ Nouvel accord</button>
+  </section>
+
+  <!-- Liste des accords -->
+  <div class="wrap"><table>
+    <thead><tr><th>Titre</th><th>Partenaire</th><th>Pays</th><th>Type</th><th>Début</th><th>Fin</th><th>Statut</th><th></th></tr></thead>
+    <tbody id="liste"></tbody>
+  </table></div>
+  <p class="vide" id="vide" hidden>Aucun accord à afficher.</p>
+</main>
+
+<!-- Formulaire d'ajout / modification -->
+<dialog id="dlg">
+  <h3 id="dlgTitre">Nouvel accord</h3>
+  <label>Titre *</label><input id="fTitre">
+  <label>Partenaire (institution) *</label><input id="fPart">
+  <div class="row">
+    <div><label>Pays</label><input id="fPays"></div>
+    <div><label>Type</label>
+      <select id="fType"><option>Convention-cadre</option><option>Protocole d'accord (MoU)</option><option>Échange d'étudiants</option><option>Recherche conjointe</option><option>Double diplôme</option></select>
+    </div>
+  </div>
+  <div class="row">
+    <div><label>Date de début *</label><input type="date" id="fDebut"></div>
+    <div><label>Date de fin *</label><input type="date" id="fFin"></div>
+  </div>
+  <label>Responsable</label><input id="fResp">
+  <label>Description</label><textarea id="fDesc" rows="3"></textarea>
+  <p id="msg" role="status"></p>
+  <div class="acts"><button id="btnAnnuler">Annuler</button><button class="btn" id="btnSave">Enregistrer</button></div>
+</dialog>
+
+<script>
+/* ===== 1. Données : stockage dans le navigateur (localStorage) ===== */
+const CLE = "accords_cooperation";
+let accords = [];
+let memoire = null; // repli si localStorage est indisponible
+
+function charger(){
+  try { accords = JSON.parse(localStorage.getItem(CLE)) || []; }
+  catch(e){ accords = memoire || []; }
+}
+function sauver(){
+  try { localStorage.setItem(CLE, JSON.stringify(accords)); }
+  catch(e){ memoire = accords; }
+}
+
+/* ===== 2. Calcul du statut selon la date de fin ===== */
+function statut(a){
+  const jours = (new Date(a.fin) - new Date()) / 86400000;
+  if (jours < 0) return "Expire";
+  if (jours <= 90) return "Bientot";
+  return "Actif";
+}
+const LIBELLE = {Actif:"Actif", Bientot:"Bientôt expiré", Expire:"Expiré"};
+
+/* ===== 3. Affichage ===== */
+const $ = id => document.getElementById(id);
+function echapper(t){ // évite l'injection de HTML
+  return String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function afficher(){
+  const q = $("recherche").value.toLowerCase();
+  const f = $("filtre").value;
+  const vus = accords.filter(a =>
+    (!f || statut(a) === f) &&
+    (a.titre + a.partenaire + a.pays).toLowerCase().includes(q));
+
+  $("liste").innerHTML = vus.map(a => `
+    <tr>
+      <td><b>${echapper(a.titre)}</b></td>
+      <td>${echapper(a.partenaire)}</td>
+      <td>${echapper(a.pays)}</td>
+      <td>${echapper(a.type)}</td>
+      <td>${echapper(a.debut)}</td>
+      <td>${echapper(a.fin)}</td>
+      <td><span class="badge ${statut(a)}">${LIBELLE[statut(a)]}</span></td>
+      <td>
+        <button onclick="modifier('${a.id}')">✏️</button>
+        <button class="del" onclick="supprimer('${a.id}')">${aSupprimer===a.id?'Confirmer ?':'🗑️'}</button>
+      </td>
+    </tr>`).join("");
+  $("vide").hidden = vus.length > 0;
+
+  // Statistiques
+  $("sTotal").textContent = accords.length;
+  $("sActif").textContent = accords.filter(a => statut(a) === "Actif").length;
+  $("sBientot").textContent = accords.filter(a => statut(a) === "Bientot").length;
+  $("sExpire").textContent = accords.filter(a => statut(a) === "Expire").length;
+}
+
+/* ===== 4. Ajout / modification / suppression ===== */
+let enEdition = null; // id de l'accord en cours de modification
+
+function ouvrirFormulaire(a){
+  enEdition = a ? a.id : null;
+  $("msg").textContent = "";
+  $("dlgTitre").textContent = a ? "Modifier l'accord" : "Nouvel accord";
+  $("fTitre").value = a?.titre || "";
+  $("fPart").value = a?.partenaire || "";
+  $("fPays").value = a?.pays || "";
+  $("fType").value = a?.type || "Convention-cadre";
+  $("fDebut").value = a?.debut || "";
+  $("fFin").value = a?.fin || "";
+  $("fResp").value = a?.responsable || "";
+  $("fDesc").value = a?.description || "";
+  $("dlg").showModal();
+}
+function modifier(id){ ouvrirFormulaire(accords.find(a => a.id === id)); }
+
+let aSupprimer = null; // confirmation en deux clics (confirm() indisponible sur une page publiée)
+function supprimer(id){
+  if (aSupprimer !== id){ aSupprimer = id; afficher(); return; }
+  accords = accords.filter(a => a.id !== id);
+  aSupprimer = null; sauver(); afficher();
+}
+
+function enregistrer(){
+  const a = {
+    id: enEdition || Date.now().toString(),
+    titre: $("fTitre").value.trim(),
+    partenaire: $("fPart").value.trim(),
+    pays: $("fPays").value.trim(),
+    type: $("fType").value,
+    debut: $("fDebut").value,
+    fin: $("fFin").value,
+    responsable: $("fResp").value.trim(),
+    description: $("fDesc").value.trim()
+  };
+  // Validation des champs obligatoires
+  if (!a.titre || !a.partenaire || !a.debut || !a.fin){
+    $("msg").textContent = "Veuillez remplir les champs obligatoires (*)."; return;
+  }
+  if (a.fin < a.debut){
+    $("msg").textContent = "La date de fin doit être après la date de début."; return;
+  }
+  const i = accords.findIndex(x => x.id === a.id);
+  if (i >= 0) accords[i] = a; else accords.push(a);
+  sauver(); $("dlg").close(); afficher();
+}
+
+/* ===== 5. Export CSV (ouvrable dans Excel) ===== */
+function exporterCsv(){
+  const cols = ["titre","partenaire","pays","type","debut","fin","responsable","description"];
+  const lignes = [cols.join(";")].concat(accords.map(a =>
+    cols.map(c => '"' + String(a[c] ?? "").replace(/"/g,'""') + '"').join(";")));
+  const blob = new Blob(["\ufeff" + lignes.join("\n")], {type:"text/csv;charset=utf-8"});
+  const lien = document.createElement("a");
+  lien.href = URL.createObjectURL(blob);
+  lien.download = "accords_cooperation.csv";
+  lien.click();
+}
+
+/* ===== 6. Événements et démarrage ===== */
+$("btnAjout").onclick = () => ouvrirFormulaire(null);
+$("btnAnnuler").onclick = () => $("dlg").close();
+$("btnSave").onclick = enregistrer;
+$("recherche").oninput = afficher;
+$("filtre").onchange = afficher;
+
+charger();
+afficher();
+</script>
+</body>
+</html>
