@@ -1,0 +1,86 @@
+<div class="login-screen" *ngIf="!auth.isLoggedIn">
+  <form class="login-card" (ngSubmit)="login()">
+    <div class="brand-mark">AC</div><p class="eyebrow">ESPACE ADMINISTRATEUR</p>
+    <h1>Gestion des accords</h1><p class="muted">Connectez-vous pour accéder à votre espace.</p>
+    <label>Nom d'utilisateur<input name="username" [(ngModel)]="username" required></label>
+    <label>Mot de passe<input type="password" name="password" [(ngModel)]="password" required></label>
+    <p class="alert error" *ngIf="error">{{error}}</p>
+    <button class="primary full" type="submit">Se connecter</button>
+    <small class="muted">Démo : admin / admin123</small>
+  </form>
+</div>
+
+<div class="layout" *ngIf="auth.isLoggedIn">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark small">AC</span><div><b>CoopérAction</b><small>Administration</small></div></div>
+    <p class="nav-label">MENU PRINCIPAL</p>
+    <button [class.active]="page==='dashboard'" (click)="navigate('dashboard')">▦ <span>Tableau de bord</span></button>
+    <button [class.active]="page==='accords'" (click)="navigate('accords')">▤ <span>Accords</span></button>
+    <button [class.active]="page==='partenaires'" (click)="navigate('partenaires')">♧ <span>Partenaires</span></button>
+    <div class="sidebar-bottom"><small>Connecté en tant que</small><b>Administrateur</b><button class="logout" (click)="logout()">↪ Déconnexion</button></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div><span class="muted">Espace de travail</span><h2>{{page==='dashboard'?'Tableau de bord':page==='accords'?'Gestion des accords':page==='partenaires'?'Gestion des partenaires':'Nouvel accord'}}</h2></div><div class="avatar">AD</div></header>
+    <div class="content">
+      <div class="alert error" *ngIf="error">{{error}} <button (click)="error=''">×</button></div>
+      <div class="alert success" *ngIf="success">{{success}} <button (click)="success=''">×</button></div>
+
+      <section *ngIf="page==='dashboard'">
+        <div class="welcome"><div><p class="eyebrow">VUE D'ENSEMBLE</p><h1>Bonjour, administrateur 👋</h1><p>Voici le suivi de vos accords de coopération.</p></div><button class="primary" (click)="resetAccord();navigate('accord-form')">＋ Nouvel accord</button></div>
+        <div class="stats-grid">
+          <article class="stat"><span class="stat-icon blue">▤</span><small>Accords enregistrés</small><strong>{{stats.totalAccords}}</strong><small class="muted">Total des conventions</small></article>
+          <article class="stat"><span class="stat-icon green">✓</span><small>Accords actifs</small><strong>{{stats.accordsActifs}}</strong><small class="muted">En cours d'exécution</small></article>
+          <article class="stat"><span class="stat-icon orange">◷</span><small>En attente</small><strong>{{stats.accordsEnAttente}}</strong><small class="muted">À démarrer</small></article>
+          <article class="stat"><span class="stat-icon red">⌛</span><small>Accords expirés</small><strong>{{stats.accordsExpires}}</strong><small class="muted">Arrivés à échéance</small></article>
+          <article class="stat"><span class="stat-icon purple">♧</span><small>Partenaires</small><strong>{{stats.totalPartenaires}}</strong><small class="muted">Organisations partenaires</small></article>
+        </div>
+        <div class="panel"><div class="panel-head"><div><h3>Accords récents</h3><p class="muted">Derniers accords enregistrés dans la plateforme</p></div><button class="text-button" (click)="navigate('accords')">Voir tout →</button></div>
+          <div class="table-wrap"><table><thead><tr><th>Référence</th><th>Intitulé</th><th>Partenaire</th><th>Échéance</th><th>Statut</th></tr></thead>
+          <tbody><tr *ngFor="let a of accords.slice(0,5)"><td class="code">{{a.reference}}</td><td>{{a.titre}}</td><td>{{a.partenaire?.nom || partnerName(a.partenaire.id)}}</td><td>{{a.dateFin}}</td><td><span class="pill" [ngClass]="getStatus(a).toLowerCase()">{{getStatus(a)}}</span></td></tr>
+          <tr *ngIf="accords.length===0"><td colspan="5" class="empty">Aucun accord enregistré.</td></tr></tbody></table></div>
+        </div>
+      </section>
+
+      <section *ngIf="page==='accords'">
+        <div class="section-head"><div><h1>Accords de coopération</h1><p class="muted">Consultez, recherchez et gérez les conventions.</p></div><button class="primary" (click)="resetAccord();navigate('accord-form')">＋ Ajouter un accord</button></div>
+        <div class="panel"><div class="toolbar"><input class="search" placeholder="⌕ Rechercher un accord..." [(ngModel)]="search"><select [(ngModel)]="statusFilter"><option value="TOUS">Tous les statuts</option><option value="ACTIF">Actif</option><option value="EN_ATTENTE">En attente</option><option value="EXPIRE">Expiré</option></select></div>
+        <div class="table-wrap"><table><thead><tr><th>Référence</th><th>Intitulé</th><th>Partenaire</th><th>Début</th><th>Fin</th><th>Statut</th><th>Actions</th></tr></thead>
+        <tbody><tr *ngFor="let a of filteredAccords"><td class="code">{{a.reference}}</td><td>{{a.titre}}</td><td>{{a.partenaire?.nom || partnerName(a.partenaire.id)}}</td><td>{{a.dateDebut}}</td><td>{{a.dateFin}}</td><td><span class="pill" [ngClass]="getStatus(a).toLowerCase()">{{getStatus(a)}}</span></td><td class="actions"><button (click)="editAccord(a)">Modifier</button><button class="danger-text" (click)="removeAccord(a)">Supprimer</button></td></tr>
+        <tr *ngIf="filteredAccords.length===0"><td colspan="7" class="empty">Aucun résultat.</td></tr></tbody></table></div></div>
+      </section>
+
+      <section *ngIf="page==='accord-form'">
+        <div class="section-head"><div><h1>{{editingAccord?'Modifier':'Créer'}} un accord</h1><p class="muted">Renseignez les informations de la convention.</p></div><button class="secondary" (click)="navigate('accords')">← Retour</button></div>
+        <form class="panel form-grid" (ngSubmit)="saveAccord()">
+          <label>Référence *<input name="reference" [(ngModel)]="accordForm.reference" placeholder="AC-2026-002" required></label>
+          <label>Intitulé de l'accord *<input name="titre" [(ngModel)]="accordForm.titre" required></label>
+          <label>Partenaire *<select name="partenaire" [(ngModel)]="accordForm.partenaire.id" required><option [ngValue]="0">Sélectionner un partenaire</option><option *ngFor="let p of partenaires" [ngValue]="p.id">{{p.nom}}</option></select></label>
+          <label>Domaine de coopération<input name="domaine" [(ngModel)]="accordForm.domaine" placeholder="Formation, recherche..."></label>
+          <label>Date de signature<input type="date" name="dateSignature" [(ngModel)]="accordForm.dateSignature" required></label>
+          <label>Date de début<input type="date" name="dateDebut" [(ngModel)]="accordForm.dateDebut" required></label>
+          <label>Date de fin<input type="date" name="dateFin" [(ngModel)]="accordForm.dateFin" required></label>
+          <label>Statut<select name="statut" [(ngModel)]="accordForm.statut"><option value="">Automatique</option><option value="ACTIF">Actif</option><option value="EN_ATTENTE">En attente</option><option value="EXPIRE">Expiré</option></select></label>
+          <label class="wide">Description<textarea name="description" rows="4" [(ngModel)]="accordForm.description"></textarea></label>
+          <div class="form-actions wide"><button type="button" class="secondary" (click)="resetAccord()">Réinitialiser</button><button class="primary" type="submit">Enregistrer l'accord</button></div>
+        </form>
+      </section>
+
+      <section *ngIf="page==='partenaires'">
+        <div class="section-head"><div><h1>Partenaires</h1><p class="muted">Répertoire des institutions et organisations partenaires.</p></div></div>
+        <div class="two-col">
+          <form class="panel form-stack" (ngSubmit)="savePartenaire()"><h3>{{editingPartenaire?'Modifier':'Ajouter'}} un partenaire</h3>
+            <label>Nom de l'organisation *<input name="nom" [(ngModel)]="partenaireForm.nom" required></label>
+            <label>Pays<input name="pays" [(ngModel)]="partenaireForm.pays"></label>
+            <label>Type d'organisation<input name="typeOrganisation" [(ngModel)]="partenaireForm.typeOrganisation" placeholder="Université, ONG, entreprise..."></label>
+            <label>Email<input type="email" name="email" [(ngModel)]="partenaireForm.email"></label>
+            <label>Téléphone<input name="telephone" [(ngModel)]="partenaireForm.telephone"></label>
+            <label>Adresse<input name="adresse" [(ngModel)]="partenaireForm.adresse"></label>
+            <div class="form-actions"><button type="button" class="secondary" (click)="resetPartenaire()">Annuler</button><button class="primary">Enregistrer</button></div>
+          </form>
+          <div class="panel"><h3>Répertoire des partenaires</h3><div class="partner-list"><article class="partner" *ngFor="let p of partenaires"><div class="partner-icon">{{p.nom.substring(0,1).toUpperCase()}}</div><div class="partner-info"><b>{{p.nom}}</b><small>{{p.typeOrganisation || 'Organisation'}} · {{p.pays || 'Pays non renseigné'}}</small><small>{{p.email || 'Email non renseigné'}}</small></div><div class="actions"><button (click)="editPartenaire(p)">✎</button><button class="danger-text" (click)="removePartenaire(p)">×</button></div></article><p *ngIf="partenaires.length===0" class="empty">Aucun partenaire enregistré.</p></div></div>
+        </div>
+      </section>
+    </div>
+    <footer>© 2026 CoopérAction · Application de gestion des accords de coopération</footer>
+  </main>
+</div>
